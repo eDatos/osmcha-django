@@ -1,0 +1,72 @@
+# Override local Custom-OSM (ARTE) para el compose de osmcha-django.
+# No modifica ficheros upstream.
+#  - frontend: se construye desde el repo pinado osmcha-frontend (commit Anexo A).
+#  - django: se elimina el bind-mount de código `.:/app` (la unidad de red no admite
+#    bind-mounts de Docker); se usa el /app horneado en la imagen. !override sustituye
+#    la lista de volúmenes en vez de fusionarla.
+#
+# Uso (desde repos/osmcha-django):
+#   cp .dev.osmcha .env
+#   docker compose -p osmcha -f docker-compose.yml -f override.local.yml up -d --build
+
+services:
+  # restart: always en todos los servicios (el compose upstream no lo trae y se caían al
+  # reiniciar/suspender Docker Desktop).
+  postgres:
+    restart: always
+  redis:
+    restart: always
+
+  frontend:
+    build:
+      context: ../osmcha-frontend
+      dockerfile: Dockerfile
+    restart: always
+
+  # Consumidor del feed: ejecuta fetch_latest periódicamente para ingerir los changesets
+  # publicados por el changeset-replication-job del proyecto osm-seed. (OSMCha no trae celery
+  # beat configurado, así que usamos un bucle sencillo que llama a la tarea de forma síncrona.)
+  fetcher:
+    image: osmcha-django
+    depends_on:
+      - postgres
+      - django
+    env_file: .env
+    # Se sustituye el entrypoint de la imagen (su `exec $@` sin comillas parte el script);
+    # ejecutamos el bucle directamente con sh -c.
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        echo "[fetcher] iniciando bucle de ingesta (cada 60s)";
+        sleep 15;
+        while true; do
+          python manage.py shell -c "from osmchadjango.changeset.tasks import fetch_latest; fetch_latest()" 2>&1 | grep -aiE "Importing|created|Error|Traceback" | tail -3 || echo "[fetcher] sin novedad";
+          sleep 60;
+        done
+    restart: always
+
+  django:
+    build:
+      context: .
+      args:
+        # Settings de desarrollo (DEBUG, ALLOWED_HOSTS=*, sin SSL redirect) y sus dependencias
+        REQUIREMENTS_FILE: local.txt
+        DJANGO_SETTINGS_MODULE: config.settings.local
+    # 1) Apunta el backend social_core de OSM al OSM local: su user_data() está hardcodeado a
+    #    api.openstreetmap.org, así que reescribimos esas URLs a OSM_SERVER_URL (el informe
+    #    contempla apuntar OSMCha a un OSM arbitrario; esto materializa esa configuración).
+    # 2) Espera a postgres y arranca el server de desarrollo (migrate + runserver_plus).
+    # entrypoint = sh -c porque el /entrypoint.sh de la imagen hace `exec $@` sin comillas.
+    # root para poder reescribir el fichero del backend en site-packages (contenedor de dev)
+    user: root
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        sed -i "s#https://api.openstreetmap.org#$$OSM_SERVER_URL#g; s#https://www.openstreetmap.org#$$OSM_SERVER_URL#g" \
+          /usr/local/lib/python3.10/site-packages/social_core/backends/openstreetmap_oauth2.py
+        echo "[django] esperando postgres...";
+        until python -c "import psycopg2; psycopg2.connect('')" 2>/dev/null; do sleep 2; done
+        exec sh compose/django/start-dev.sh
+    volumes: !override
+      - staticfiles:/app/staticfiles
+    restart: always

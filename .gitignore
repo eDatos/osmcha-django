@@ -44,3 +44,8 @@ Desktop.ini
 
 #js
 node_modules/
+
+# Custom-OSM (ISTAC): entornos locales con datos (workaround/secretos) -> no versionar
+.env
+.env.*
+.dev.*
