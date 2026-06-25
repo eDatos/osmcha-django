@@ -20,6 +20,7 @@ from rest_framework.decorators import (
 from rest_framework.parsers import JSONParser, MultiPartParser, FormParser
 from rest_framework.response import Response
 from social_django.utils import load_strategy, load_backend
+from social_core.exceptions import AuthForbidden
 from requests_oauthlib import OAuth2Session
 from django_filters import rest_framework as filters
 from django_filters.widgets import BooleanWidget
@@ -137,7 +138,15 @@ class SocialAuthAPIView(GenericAPIView):
             access_token = self.get_access_token(
                 request, request.data['code'],
                 ).get('access_token')
-            return Response(self.get_user_token(request, access_token))
+            try:
+                # EDATOS-5806: the social_auth pipeline raises AuthForbidden when the user has no
+                # OSMCha role (e.g. a GESTOR). Surface it as a clean 403 instead of a 500.
+                return Response(self.get_user_token(request, access_token))
+            except AuthForbidden:
+                return Response(
+                    {'detail': 'You are not authorized to access OSMCha.'},
+                    status=status.HTTP_403_FORBIDDEN
+                    )
 
 
 class MappingTeamFilter(filters.FilterSet):

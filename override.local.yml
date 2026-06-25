@@ -21,6 +21,10 @@ services:
     build:
       context: ../osmcha-frontend
       dockerfile: Dockerfile
+    # Puerto de host parametrizado por entorno: la base docker-compose.yml fija 8000:80;
+    # !override sustituye la lista de puertos sin tocar el fichero upstream.
+    ports: !override
+      - "0.0.0.0:${OSMCHA_PORT:-8000}:80"
     restart: always
 
   # Consumidor del feed: ejecuta fetch_latest periódicamente para ingerir los changesets
@@ -67,6 +71,12 @@ services:
         echo "[django] esperando postgres...";
         until python -c "import psycopg2; psycopg2.connect('')" 2>/dev/null; do sleep 2; done
         exec sh compose/django/start-dev.sh
+    # Control de acceso por rol OSM (EDATOS-5806): inyectado desde deploy.env por interpolación de
+    # compose (up.sh exporta los valores). Vacío -> common.py usa sus defaults (moderator,administrator
+    # / administrator). Se suma al env_file (.env) del servicio django de la base.
+    environment:
+      OSMCHA_ACCESS_OSM_ROLES: "${OSMCHA_ACCESS_OSM_ROLES:-moderator,administrator}"
+      OSMCHA_ADMIN_OSM_ROLE: "${OSMCHA_ADMIN_OSM_ROLE:-administrator}"
     volumes: !override
       - staticfiles:/app/staticfiles
     restart: always
