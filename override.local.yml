@@ -77,6 +77,10 @@ services:
     environment:
       OSMCHA_ACCESS_OSM_ROLES: "${OSMCHA_ACCESS_OSM_ROLES:-moderator,administrator}"
       OSMCHA_ADMIN_OSM_ROLE: "${OSMCHA_ADMIN_OSM_ROLE:-administrator}"
+      # EDATOS-5806: URL del OSM accesible por el NAVEGADOR para el authorize OAuth (el navegador no
+      # resuelve host.docker.internal en local). El intercambio de token (server-side) sigue usando
+      # OSM_SERVER_URL/OSM_INTERNAL_URL. En prod, OSM_PUBLIC_URL == OSM_INTERNAL_URL.
+      OSM_BROWSER_URL: "${OSM_PUBLIC_URL:-http://localhost}"
     volumes: !override
       - staticfiles:/app/staticfiles
     restart: always

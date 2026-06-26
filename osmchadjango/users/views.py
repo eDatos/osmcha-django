@@ -28,6 +28,7 @@ from django_filters.widgets import BooleanWidget
 from .serializers import (
     UserSerializer, SocialSignUpSerializer, MappingTeamSerializer
     )
+from .utils import fetch_osm_roles, osm_access_allowed, osm_is_admin
 from .models import MappingTeam
 from ..changeset.models import Changeset
 
@@ -77,7 +78,10 @@ class SocialAuthAPIView(GenericAPIView):
 
     base_oauth2_url = "{}/oauth2".format(settings.OSM_SERVER_URL)
     token_url = "{}/token".format(base_oauth2_url)
-    auth_url = "{}/authorize".format(base_oauth2_url)
+    # EDATOS-5806: the browser performs the authorize step, and it cannot reach the internal
+    # OSM_SERVER_URL (host.docker.internal) in local Docker Desktop. Use the browser-reachable
+    # OSM_BROWSER_URL for authorize; the server-side token exchange above keeps OSM_SERVER_URL.
+    auth_url = "{}/oauth2/authorize".format(settings.OSM_BROWSER_URL)
 
     def get_redirect_uri(self, request):
         """
@@ -123,7 +127,21 @@ class SocialAuthAPIView(GenericAPIView):
             name="openstreetmap-oauth2",
             redirect_uri=self.get_redirect_uri(request),
         )
+        # EDATOS-5806: enforce the OSMCha access gate from the OSM roles. The social backend's
+        # user_data drops the roles, so we read them with the access token; do this BEFORE do_auth
+        # so denied users are never provisioned.
+        roles = fetch_osm_roles(access_token)
+        if not osm_access_allowed(roles):
+            raise AuthForbidden(backend)
         user = backend.do_auth(access_token, *args, **kwargs)
+        if user is None:
+            raise AuthForbidden(backend)
+        # Reconcile Django staff/superuser from the OSM administrator role (CAS ADMINISTRADOR).
+        is_admin = osm_is_admin(roles)
+        if user.is_staff != is_admin or user.is_superuser != is_admin:
+            user.is_staff = is_admin
+            user.is_superuser = is_admin
+            user.save(update_fields=["is_staff", "is_superuser"])
         token, created = Token.objects.get_or_create(user=user)
         return {'token': token.key}
 
@@ -140,7 +158,7 @@ class SocialAuthAPIView(GenericAPIView):
                 ).get('access_token')
             try:
                 # EDATOS-5806: the social_auth pipeline raises AuthForbidden when the user has no
-                # OSMCha role (e.g. a GESTOR). Surface it as a clean 403 instead of a 500.
+                # OSMCha role (e.g. a TECNICO_PRODUCCION). Surface it as a clean 403 instead of a 500.
                 return Response(self.get_user_token(request, access_token))
             except AuthForbidden:
                 return Response(

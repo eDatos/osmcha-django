@@ -253,8 +253,8 @@ SOCIAL_AUTH_OPENSTREETMAP_OAUTH2_SCOPE = ["read_prefs",  "write_api"]
 SOCIAL_AUTH_OPENSTREETMAP_OAUTH2_USE_PKCE = False
 
 # OSMCha access control derived from OSM roles (EDATOS-5806). Authentication is CAS via OSM: the
-# CAS->OSM role mapping turns CAS ADMINISTRADOR into OSM administrator and TECNICO_PRODUCCION into
-# OSM moderator, while GESTOR gets no OSM role. OSMCha therefore grants access to users holding any
+# CAS->OSM role mapping turns CAS ADMINISTRADOR into OSM administrator and TECNICO_DIFUSION into
+# OSM moderator, while TECNICO_PRODUCCION gets no OSM role. OSMCha therefore grants access to users holding any
 # of OSMCHA_ACCESS_OSM_ROLES and elevates OSMCHA_ADMIN_OSM_ROLE holders to staff/superuser.
 OSMCHA_ACCESS_OSM_ROLES = env.list("OSMCHA_ACCESS_OSM_ROLES", default=["moderator", "administrator"])
 OSMCHA_ADMIN_OSM_ROLE = env("OSMCHA_ADMIN_OSM_ROLE", default="administrator")
@@ -270,8 +270,6 @@ SOCIAL_AUTH_PIPELINE = [
     'social_core.pipeline.social_auth.social_details',
     'social_core.pipeline.social_auth.social_uid',
     'social_core.pipeline.social_auth.auth_allowed',
-    # EDATOS-5806: deny access (before any user is created) to users without an OSMCha OSM role.
-    'osmchadjango.users.utils.enforce_osm_access',
     'social_core.pipeline.social_auth.social_user',
     'social_core.pipeline.user.get_username',
     'social_core.pipeline.user.create_user',
@@ -279,10 +277,11 @@ SOCIAL_AUTH_PIPELINE = [
     'social_core.pipeline.social_auth.associate_user',
     'social_core.pipeline.social_auth.load_extra_data',
     'social_core.pipeline.user.user_details',
-    # EDATOS-5806: reconcile Django staff/superuser from the OSM administrator role.
-    'osmchadjango.users.utils.apply_osm_admin_role',
     # 'social_core.pipeline.social_auth.associate_by_email',
 ]
+# EDATOS-5806: the OSMCha access gate (deny without moderator/administrator) and the staff/superuser
+# elevation are enforced in SocialAuthAPIView.get_user_token, not in the pipeline: the social_core OSM
+# backend's user_data drops the OSM roles, so they are fetched from the OSM API with the access token.
 
 # LOGGING CONFIGURATION
 # ------------------------------------------------------------------------------
@@ -360,6 +359,11 @@ SWAGGER_SETTINGS = {
 
 # OSM SERVER SETTINGS
 OSM_SERVER_URL = env('OSM_SERVER_URL', default='https://www.openstreetmap.org')
+# EDATOS-5806: browser-facing OSM base for the OAuth *authorize* redirect. The browser cannot
+# resolve the internal OSM_SERVER_URL (e.g. host.docker.internal) in local Docker Desktop, so the
+# authorize step must target the public OSM URL; the server-side token exchange keeps OSM_SERVER_URL.
+# In production (single domain) both URLs are equal, so this is a no-op there.
+OSM_BROWSER_URL = env('OSM_BROWSER_URL', default=env('OSMCHA_OSM_URL', default=OSM_SERVER_URL))
 OSM_PLANET_BASE_URL = env(
     'OSM_PLANET_BASE_URL',
     default='https://planet.openstreetmap.org/replication/changesets/'
