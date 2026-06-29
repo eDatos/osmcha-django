@@ -14,6 +14,10 @@ services:
   # on Docker Desktop restart/suspend).
   postgres:
     restart: always
+    # Local-only DB port for SQL clients (DBeaver/psql). Bound to 127.0.0.1 (host-only, not the
+    # network). The base docker-compose.yml exposes no port; this ADDS it. From deploy.env.
+    ports:
+      - "127.0.0.1:${OSMCHA_DB_PORT:-55433}:5432"
   redis:
     restart: always
 
