@@ -157,8 +157,8 @@ class SocialAuthAPIView(GenericAPIView):
                 request, request.data['code'],
                 ).get('access_token')
             try:
-                # EDATOS-5806: the social_auth pipeline raises AuthForbidden when the user has no
-                # OSMCha role (e.g. a TECNICO_PRODUCCION). Surface it as a clean 403 instead of a 500.
+                # EDATOS-5806: get_user_token raises AuthForbidden when the user has no OSMCha
+                # role (e.g. a TECNICO_PRODUCCION). Surface it as a clean 403 instead of a 500.
                 return Response(self.get_user_token(request, access_token))
             except AuthForbidden:
                 return Response(

@@ -1,9 +1,13 @@
 # -*- coding: utf-8 -*-
+import logging
+
 from django.conf import settings
 
 from social_django.models import UserSocialAuth
 
 import requests
+
+logger = logging.getLogger(__name__)
 
 
 def fetch_osm_roles(access_token):
@@ -12,12 +16,14 @@ def fetch_osm_roles(access_token):
     the OAuth access token (server-side call, so it uses the internal OSM_SERVER_URL).
     """
     url = f"{settings.OSM_SERVER_URL}/api/0.6/user/details.json"
-    headers = {"Authorization": f"Bearer {access_token}"}
-    headers.update(getattr(settings, "OSM_API_USER_AGENT", {}) or {})
+    headers = {"Authorization": f"Bearer {access_token}", **settings.OSM_API_USER_AGENT}
     try:
         data = requests.get(url, headers=headers, timeout=15).json()
         roles = data.get("user", {}).get("roles", [])
-    except (requests.RequestException, ValueError):
+    except (requests.RequestException, ValueError) as error:
+        # Fail closed: on a fetch error we return no roles, so access is denied. Log it so a
+        # legitimate user wrongly denied by a transient OSM API error can be diagnosed.
+        logger.warning("fetch_osm_roles: could not read OSM roles from %s: %s", url, error)
         roles = []
     return [str(role).lower() for role in (roles or [])]
 
