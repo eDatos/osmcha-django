@@ -62,6 +62,16 @@ urlpatterns = [
         name='set-good'
     ),
     re_path(
+        r'^changesets/(?P<pk>\w+)/revert-preview/$',
+        view=views.CheckChangeset.as_view({'get': 'revert_preview'}),
+        name='revert-preview'
+    ),
+    re_path(
+        r'^changesets/(?P<pk>\w+)/set-harmful-revert/$',
+        view=views.CheckChangeset.as_view({'put': 'set_harmful_revert'}),
+        name='set-harmful-revert'
+    ),
+    re_path(
         r'^changesets/(?P<pk>\w+)/uncheck/$',
         view=views.uncheck_changeset,
         name='uncheck'

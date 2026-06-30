@@ -40,6 +40,12 @@ services:
       - postgres
       - django
     env_file: .env
+    # EDATOS-5816: auto-good runs in the ingestion loop (create_changeset), so the fetcher needs the
+    # review-automation settings. Injected from deploy.env via compose interpolation (versioned here,
+    # since .dev.osmcha is gitignored). Empty/false → common.py defaults.
+    environment:
+      OSMCHA_AUTOGOOD_OSM_ROLES: "${OSMCHA_AUTOGOOD_OSM_ROLES:-moderator,administrator}"
+      OSMCHA_ENABLE_REVERT: "${OSMCHA_ENABLE_REVERT:-false}"
     # The image entrypoint is replaced (its unquoted `exec $@` splits the script);
     # the loop is run directly with sh -c.
     entrypoint: ["sh", "-c"]
@@ -81,6 +87,10 @@ services:
     environment:
       OSMCHA_ACCESS_OSM_ROLES: "${OSMCHA_ACCESS_OSM_ROLES:-moderator,administrator}"
       OSMCHA_ADMIN_OSM_ROLE: "${OSMCHA_ADMIN_OSM_ROLE:-administrator}"
+      # EDATOS-5816: review automation (auto-good by author role + discard=revert). The revert
+      # endpoint lives in the web; auto-good is also kept here for parity. Versioned via interpolation.
+      OSMCHA_AUTOGOOD_OSM_ROLES: "${OSMCHA_AUTOGOOD_OSM_ROLES:-moderator,administrator}"
+      OSMCHA_ENABLE_REVERT: "${OSMCHA_ENABLE_REVERT:-false}"
       # EDATOS-5806: OSM URL reachable by the BROWSER for the OAuth authorize redirect (the browser
       # cannot resolve host.docker.internal locally). The token exchange (server-side) still uses
       # OSM_SERVER_URL/OSM_INTERNAL_URL. In prod, OSM_PUBLIC_URL == OSM_INTERNAL_URL.
