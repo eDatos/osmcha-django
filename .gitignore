@@ -45,7 +45,7 @@ Desktop.ini
 #js
 node_modules/
 
-# Custom-OSM (ISTAC): entornos locales con datos (workaround/secretos) -> no versionar
+# EDATOS-5784: local environments (workaround/secrets) -> don't version
 .env
 .env.*
 .dev.*

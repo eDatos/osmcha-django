@@ -136,7 +136,7 @@ class SocialAuthAPIView(GenericAPIView):
         user = backend.do_auth(access_token, *args, **kwargs)
         if user is None:
             raise AuthForbidden(backend)
-        # Reconcile Django staff/superuser from the OSM administrator role (CAS ADMINISTRADOR).
+        # EDATOS-5806: reconcile Django staff/superuser from the OSM administrator role (CAS ADMINISTRADOR).
         is_admin = osm_is_admin(roles)
         if user.is_staff != is_admin or user.is_superuser != is_admin:
             user.is_staff = is_admin
