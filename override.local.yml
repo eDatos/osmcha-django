@@ -29,6 +29,11 @@ services:
     # !override replaces the port list without touching the upstream file.
     ports: !override
       - "0.0.0.0:${OSMCHA_PORT:-8000}:80"
+    # EDATOS-5829: external eDatos navbar base URL. 90-write-env-to-json.sh (image entrypoint) writes
+    # every OSMCHA_* env var into /env.json at container start -> window.env.OSMCHA_EDATOS_NAVBAR_URL,
+    # consumed by index.html to load the navbar. Empty disables it. From deploy.env.
+    environment:
+      OSMCHA_EDATOS_NAVBAR_URL: "${EDATOS_NAVBAR_URL:-}"
     restart: always
 
   # EDATOS-5784: feed consumer runs fetch_latest periodically to ingest changesets published by the
