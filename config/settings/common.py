@@ -252,7 +252,7 @@ SOCIAL_AUTH_OPENSTREETMAP_OAUTH2_SECRET = env("OAUTH2_OSM_SECRET", default="")
 SOCIAL_AUTH_OPENSTREETMAP_OAUTH2_SCOPE = ["read_prefs",  "write_api"]
 SOCIAL_AUTH_OPENSTREETMAP_OAUTH2_USE_PKCE = False
 
-# OSMCha access control derived from OSM roles (EDATOS-5806). Authentication is CAS via OSM: the
+# EDATOS-5806: OSMCha access control derived from OSM roles. Authentication is CAS via OSM: the
 # CAS->OSM role mapping turns CAS ADMINISTRADOR into OSM administrator and TECNICO_DIFUSION into
 # OSM moderator, while TECNICO_PRODUCCION gets no OSM role. OSMCha therefore grants access to users holding any
 # of OSMCHA_ACCESS_OSM_ROLES and elevates OSMCHA_ADMIN_OSM_ROLE holders to staff/superuser.

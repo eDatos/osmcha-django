@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 
 def fetch_osm_roles(access_token):
-    """EDATOS-5806. Return the authenticated user's OSM roles (lower-cased). The social_core OSM
+    """EDATOS-5806: Return the authenticated user's OSM roles (lower-cased). The social_core OSM
     backend's user_data drops the roles, so we read them straight from the OSM user details API with
     the OAuth access token (server-side call, so it uses the internal OSM_SERVER_URL).
     """
@@ -24,7 +24,7 @@ def fetch_osm_roles(access_token):
         data = requests.get(url, headers=headers, timeout=15).json()
         roles = data.get("user", {}).get("roles", [])
     except (requests.RequestException, ValueError) as error:
-        # Fail closed: on a fetch error we return no roles, so access is denied. Log it so a
+        # EDATOS-5806: fail closed: on a fetch error we return no roles, so access is denied. Log it so a
         # legitimate user wrongly denied by a transient OSM API error can be diagnosed.
         logger.warning("fetch_osm_roles: could not read OSM roles from %s: %s", url, error)
         roles = []
@@ -32,7 +32,7 @@ def fetch_osm_roles(access_token):
 
 
 def osm_access_allowed(roles):
-    """EDATOS-5806. OSMCha access requires one of OSMCHA_ACCESS_OSM_ROLES (the CAS->OSM mapping makes
+    """EDATOS-5806: OSMCha access requires one of OSMCHA_ACCESS_OSM_ROLES (the CAS->OSM mapping makes
     ADMINISTRADOR->administrator and TECNICO_DIFUSION->moderator; a TECNICO_PRODUCCION gets no OSM
     role and is therefore denied). An empty setting disables the gate (legacy / non-CAS deployments).
     """
@@ -41,7 +41,7 @@ def osm_access_allowed(roles):
 
 
 def osm_is_admin(roles):
-    """EDATOS-5806. True when the user holds OSMCHA_ADMIN_OSM_ROLE (administrator, i.e. CAS
+    """EDATOS-5806: True when the user holds OSMCHA_ADMIN_OSM_ROLE (administrator, i.e. CAS
     ADMINISTRADOR) -> OSMCha staff/superuser. An empty setting disables admin elevation.
     """
     admin_role = settings.OSMCHA_ADMIN_OSM_ROLE.strip().lower()

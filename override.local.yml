@@ -1,4 +1,4 @@
-# Local Custom-OSM (ARTE) override for the osmcha-django compose.
+# EDATOS-5784: local override for the osmcha-django compose.
 # Does not modify upstream files.
 #  - frontend: built from the pinned osmcha-frontend repo (commit Annex A).
 #  - django: the `.:/app` code bind-mount is removed (network drives do not support
@@ -10,11 +10,11 @@
 #   docker compose -p osmcha -f docker-compose.yml -f override.local.yml up -d --build
 
 services:
-  # restart: always on all services (upstream compose omits it; containers were stopping
+  # EDATOS-5784: restart: always on all services (upstream compose omits it; containers were stopping
   # on Docker Desktop restart/suspend).
   postgres:
     restart: always
-    # Local-only DB port for SQL clients (DBeaver/psql). Bound to 127.0.0.1 (host-only, not the
+    # EDATOS-5806: local-only DB port for SQL clients (DBeaver/psql). Bound to 127.0.0.1 (host-only, not the
     # network). The base docker-compose.yml exposes no port; this ADDS it. From deploy.env.
     ports:
       - "127.0.0.1:${OSMCHA_DB_PORT:-55433}:5432"
@@ -25,13 +25,13 @@ services:
     build:
       context: ../osmcha-frontend
       dockerfile: Dockerfile
-    # Host port parametrized per environment: the base docker-compose.yml hard-codes 8000:80;
+    # EDATOS-5784: host port parametrized per environment: the base docker-compose.yml hard-codes 8000:80;
     # !override replaces the port list without touching the upstream file.
     ports: !override
       - "0.0.0.0:${OSMCHA_PORT:-8000}:80"
     restart: always
 
-  # Feed consumer: runs fetch_latest periodically to ingest changesets published by the
+  # EDATOS-5784: feed consumer runs fetch_latest periodically to ingest changesets published by the
   # changeset-replication-job in the osm-seed project. (OSMCha ships without celery beat, so
   # a simple loop calls the task synchronously.)
   fetcher:
@@ -46,7 +46,7 @@ services:
     environment:
       OSMCHA_AUTOGOOD_OSM_ROLES: "${OSMCHA_AUTOGOOD_OSM_ROLES:-moderator,administrator}"
       OSMCHA_ENABLE_REVERT: "${OSMCHA_ENABLE_REVERT:-false}"
-    # The image entrypoint is replaced (its unquoted `exec $@` splits the script);
+    # EDATOS-5784: the image entrypoint is replaced (its unquoted `exec $@` splits the script);
     # the loop is run directly with sh -c.
     entrypoint: ["sh", "-c"]
     command:
@@ -63,10 +63,10 @@ services:
     build:
       context: .
       args:
-        # Development settings (DEBUG, ALLOWED_HOSTS=*, no SSL redirect) and their dependencies
+        # EDATOS-5784: development settings (DEBUG, ALLOWED_HOSTS=*, no SSL redirect) and their dependencies
         REQUIREMENTS_FILE: local.txt
         DJANGO_SETTINGS_MODULE: config.settings.local
-    # 1) Points the social_core OSM backend at the local OSM: its user_data() is hard-coded to
+    # EDATOS-5784: 1) points the social_core OSM backend at the local OSM: its user_data() is hard-coded to
     #    api.openstreetmap.org, so those URLs are rewritten to OSM_SERVER_URL (the design doc
     #    envisioned pointing OSMCha at an arbitrary OSM; this materialises that configuration).
     # 2) Waits for postgres and starts the development server (migrate + runserver_plus).
@@ -81,7 +81,7 @@ services:
         echo "[django] waiting for postgres...";
         until python -c "import psycopg2; psycopg2.connect('')" 2>/dev/null; do sleep 2; done
         exec sh compose/django/start-dev.sh
-    # OSM role-based access control (EDATOS-5806): injected from deploy.env via compose
+    # EDATOS-5806: OSM role-based access control injected from deploy.env via compose
     # interpolation (up.sh exports the values). Empty → common.py uses its defaults
     # (moderator,administrator / administrator). Adds to the base django service env_file (.env).
     environment:
