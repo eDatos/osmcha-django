@@ -2,6 +2,9 @@
 import logging
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.db import IntegrityError
+from django.utils.text import slugify
 
 from social_django.models import UserSocialAuth
 
@@ -74,3 +77,59 @@ def update_user_name(user):
             )
     except requests.exceptions.JSONDecodeError:
         print('It was not possible to update user with uid {}.'.format(uid))
+
+
+def fetch_osm_user_roles(uid):
+    """EDATOS-5816. Return the OSM roles (lower-cased) of an ARBITRARY user identified by uid, read
+    from the public OSM user API. No auth is needed: roles are public in the e-capturaGeo OSM fork
+    (the roles array in /api/0.6/user/{id}.json is rendered outside the current-user guard). Mirrors
+    update_user_name()'s unauthenticated call. Returns [] on any error (fail-closed: no auto-good).
+    """
+    if not uid:
+        return []
+    url = f"{settings.OSM_SERVER_URL}/api/0.6/user/{uid}.json"
+    try:
+        data = requests.get(
+            url, headers=settings.OSM_API_USER_AGENT, timeout=15
+        ).json()
+        roles = data.get("user", {}).get("roles", [])
+    except (requests.RequestException, ValueError) as error:
+        logger.warning(
+            "fetch_osm_user_roles: could not read OSM roles for uid %s from %s: %s",
+            uid, url, error,
+        )
+        roles = []
+    return [str(role).lower() for role in (roles or [])]
+
+
+def get_or_create_osm_user(uid, display_name):
+    """EDATOS-5816. Return the OSMCha User for the OSM user with this uid, creating a minimal
+    placeholder (and a UserSocialAuth row linking the uid) when the author has never logged into
+    OSMCha. Used to attribute the auto-good review to the changeset author. The placeholder has no
+    usable password; when the author later logs in via CAS/OSM, social_auth associates the same uid
+    to this same user. OSM display names are unique, so a username collision means the same person.
+    """
+    uid = str(uid)
+    social = UserSocialAuth.objects.filter(
+        provider='openstreetmap-oauth2', uid=uid
+    ).first()
+    if social:
+        return social.user
+
+    User = get_user_model()
+    base_username = slugify(display_name or '') or 'osm-{}'.format(uid)
+    user = User.objects.filter(username=base_username).first()
+    if user is None:
+        try:
+            user = User.objects.create(
+                username=base_username, name=display_name or ''
+            )
+        except IntegrityError:
+            user = User.objects.create(
+                username='{}-{}'.format(base_username, uid),
+                name=display_name or '',
+            )
+    UserSocialAuth.objects.get_or_create(
+        user=user, provider='openstreetmap-oauth2', uid=uid
+    )
+    return user

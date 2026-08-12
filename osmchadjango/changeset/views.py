@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import logging
 
 from django.utils import timezone
 from django.utils.translation import gettext, gettext_lazy as _
@@ -35,9 +36,14 @@ from .serializers import (
     TagSerializer, ChangesetCommentSerializer, ReviewedFeatureSerializer
     )
 from .tasks import ChangesetCommentAPI
+from .revert import (
+    revert_changeset, revert_preview as compute_revert_preview
+    )
 from .throttling import NonStaffUserThrottle
 from ..roulette_integration.utils import push_feature_to_maproulette
 from ..roulette_integration.models import ChallengeIntegration
+
+logger = logging.getLogger(__name__)
 
 
 class StandardResultsSetPagination(GeoJsonPagination):
@@ -384,6 +390,84 @@ class CheckChangeset(ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST
                     )
         return self.update_changeset(changeset, request, harmful=False)
+
+    @action(detail=True, methods=['get'])
+    def revert_preview(self, request, pk):
+        """EDATOS-5816. Dry-run for the discard modal: report how many elements would be reverted
+        and which LATER changesets (with their review status) touched the same elements."""
+        changeset = self.get_object()
+        if not settings.OSMCHA_ENABLE_REVERT:
+            return Response({
+                'revert_enabled': False,
+                'affected_elements_count': 0,
+                'can_fully_revert': True,
+                'affected_changesets': [],
+                })
+        try:
+            data = compute_revert_preview(changeset.id)
+        except Exception as error:
+            logger.warning(
+                'revert_preview of changeset %s failed: %s', changeset.id, error
+                )
+            return Response(
+                {'detail': 'Could not compute the revert preview: {}'.format(error)},
+                status=status.HTTP_502_BAD_GATEWAY
+                )
+        data['revert_enabled'] = True
+        return Response(data)
+
+    @action(detail=True, methods=['put'])
+    def set_harmful_revert(self, request, pk):
+        """EDATOS-5816. Mark a changeset as harmful AND revert its edits on the OWN OSM (best-effort:
+        elements touched by later changesets are skipped and reported). The review decision stands
+        even if the revert fails (the error is surfaced in the response)."""
+        changeset = self.get_object()
+        if changeset.checked:
+            return Response(
+                {'detail': 'Changeset was already checked.'},
+                status=status.HTTP_403_FORBIDDEN
+                )
+        if changeset.uid in request.user.social_auth.values_list('uid', flat=True):
+            return Response(
+                {'detail': 'User can not check their own changeset.'},
+                status=status.HTTP_403_FORBIDDEN
+                )
+
+        revert_result = {
+            'revert_changeset_id': None,
+            'reverted_count': 0,
+            'skipped_conflicts': [],
+            }
+        revert_error = None
+        if settings.OSMCHA_ENABLE_REVERT:
+            try:
+                revert_result = revert_changeset(request.user, changeset.id)
+            except Exception as error:
+                revert_error = str(error)
+                logger.error(
+                    'revert of changeset %s failed: %s', changeset.id, error
+                    )
+
+        # The reviewer's decision stands regardless of the revert outcome.
+        changeset.checked = True
+        changeset.harmful = True
+        changeset.check_user = request.user
+        changeset.check_date = timezone.now()
+        changeset.save(
+            update_fields=['checked', 'harmful', 'check_user', 'check_date']
+            )
+
+        detail = 'Changeset marked as harmful.'
+        if revert_error:
+            detail = 'Changeset marked as harmful, but the revert failed: {}'.format(
+                revert_error
+                )
+        response = {
+            'detail': detail,
+            'revert_enabled': settings.OSMCHA_ENABLE_REVERT,
+            }
+        response.update(revert_result)
+        return Response(response, status=status.HTTP_200_OK)
 
 
 @api_view(['PUT'])

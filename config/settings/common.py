@@ -259,6 +259,13 @@ SOCIAL_AUTH_OPENSTREETMAP_OAUTH2_USE_PKCE = False
 OSMCHA_ACCESS_OSM_ROLES = env.list("OSMCHA_ACCESS_OSM_ROLES", default=["moderator", "administrator"])
 OSMCHA_ADMIN_OSM_ROLE = env("OSMCHA_ADMIN_OSM_ROLE", default="administrator")
 
+# Review automation (EDATOS-5816).
+# Auto-mark as "good" (during ingestion) any changeset whose AUTHOR holds one of these OSM roles
+# (the CAS ADMINISTRADOR/TECNICO_DIFUSION map to administrator/moderator). Empty disables auto-good.
+OSMCHA_AUTOGOOD_OSM_ROLES = env.list("OSMCHA_AUTOGOOD_OSM_ROLES", default=OSMCHA_ACCESS_OSM_ROLES)
+# Enable "discard = revert": marking a changeset as bad reverts its edits on the OSM via the API.
+OSMCHA_ENABLE_REVERT = env.bool("OSMCHA_ENABLE_REVERT", default=False)
+
 # AUTHENTICATION CONFIGURATION
 # ------------------------------------------------------------------------------
 AUTHENTICATION_BACKENDS = [
