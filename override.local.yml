@@ -52,6 +52,8 @@ services:
     # review-automation settings. Injected from deploy.env via compose interpolation (versioned here,
     # since .dev.osmcha is gitignored). Empty/false → common.py defaults.
     environment:
+      # EDATOS-5926: same settings module as `django`, so both run on identical configuration.
+      DJANGO_SETTINGS_MODULE: config.settings.edatos
       OSMCHA_AUTOGOOD_OSM_ROLES: "${OSMCHA_AUTOGOOD_OSM_ROLES:-moderator,administrator}"
       OSMCHA_ENABLE_REVERT: "${OSMCHA_ENABLE_REVERT:-false}"
     # EDATOS-5784: the image entrypoint is replaced (its unquoted `exec $@` splits the script);
@@ -75,7 +77,9 @@ services:
       args:
         # EDATOS-5784: development settings (DEBUG, ALLOWED_HOSTS=*, no SSL redirect) and their dependencies
         REQUIREMENTS_FILE: local.txt
-        DJANGO_SETTINGS_MODULE: config.settings.local
+        # EDATOS-5926: config.settings.edatos = config.settings.local with DRF's auth classes cut down
+        # to TokenAuthentication (no HTTP Basic challenge). Pinned here, not in the gitignored .dev.osmcha.
+        DJANGO_SETTINGS_MODULE: config.settings.edatos
     # EDATOS-5784: 1) points the social_core OSM backend at the local OSM: its user_data() is hard-coded to
     #    api.openstreetmap.org, so those URLs are rewritten to OSM_SERVER_URL (the design doc
     #    envisioned pointing OSMCha at an arbitrary OSM; this materialises that configuration).
@@ -95,6 +99,9 @@ services:
     # interpolation (up.sh exports the values). Empty → common.py uses its defaults
     # (moderator,administrator / administrator). Adds to the base django service env_file (.env).
     environment:
+      # EDATOS-5926: overrides the value the gitignored .dev.osmcha renders into .env (compose gives
+      # `environment` precedence over `env_file`), so the settings module stays versioned.
+      DJANGO_SETTINGS_MODULE: config.settings.edatos
       OSMCHA_ACCESS_OSM_ROLES: "${OSMCHA_ACCESS_OSM_ROLES:-moderator,administrator}"
       OSMCHA_ADMIN_OSM_ROLE: "${OSMCHA_ADMIN_OSM_ROLE:-administrator}"
       # EDATOS-5816: review automation (auto-good by author role + discard=revert). The revert
