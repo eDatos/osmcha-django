@@ -108,19 +108,30 @@ def import_replications(start, end):
     """Recieves a start and an end number, and import each replication file in
     this interval.
     """
-    Import(start=start, end=end).save()
-    urls = [format_url(n) for n in range(start, end + 1)]
-    for url in urls:
+    # EDATOS-5941: the range is recorded as each file completes, not upfront, so a failure mid-range
+    # (timeout, container restart) is retried by the next fetch_latest instead of skipped for good.
+    record = None
+    for n in range(start, end + 1):
+        url = format_url(n)
         print("Importing {}".format(url))
         get_filter_changeset_file(url)
+        if record is None:
+            record = Import(start=start, end=n)
+        else:
+            record.end = n
+        record.save()
 
 
 def get_last_replication_id():
     """Get the id of the last replication file available on Planet OSM."""
-    state = requests.get(
+    # EDATOS-5941: bounded and checked, so a stalled or failing feed raises instead of hanging the loop.
+    response = requests.get(
         "{}state.yaml".format(settings.OSM_PLANET_BASE_URL),
-        headers=settings.OSM_API_USER_AGENT
-    ).content
+        headers=settings.OSM_API_USER_AGENT,
+        timeout=60,
+    )
+    response.raise_for_status()
+    state = response.content
     state = yaml.load(state, Loader)
     return state.get("sequence")
 

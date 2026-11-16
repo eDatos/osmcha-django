@@ -11,3 +11,6 @@ from .local import *  # noqa
 REST_FRAMEWORK['DEFAULT_AUTHENTICATION_CLASSES'] = (
     'rest_framework.authentication.TokenAuthentication',
     )
+
+# EDATOS-5941: the same path prefix handling as the deployed settings (to validate it locally).
+from .edatos_base_path import *  # noqa

@@ -37,6 +37,10 @@ services:
       # EDATOS-5926: upstream lags the "to" date 5 min to absorb planet.osm's replication delay; ours is
       # ~7s, so that was dead time. Not 0: constants.ts does `Number(...) || 5` and 0 is falsy.
       OSMCHA_DEFAULT_TO_DATE: "1"
+      # EDATOS-5941: path prefix (path of OSMCHA_PUBLIC_URL; empty = root): <base href>, router basename
+      # and the API URL. Overrides the gitignored .dev.osmcha's OSMCHA_API_URL.
+      OSMCHA_BASE_PATH: "${OSMCHA_BASE_PATH:-}"
+      OSMCHA_API_URL: "${OSMCHA_BASE_PATH:-}/api/v1"
     restart: always
 
   # EDATOS-5784: feed consumer runs fetch_latest periodically to ingest changesets published by the
@@ -56,6 +60,7 @@ services:
       DJANGO_SETTINGS_MODULE: config.settings.edatos
       OSMCHA_AUTOGOOD_OSM_ROLES: "${OSMCHA_AUTOGOOD_OSM_ROLES:-moderator,administrator}"
       OSMCHA_ENABLE_REVERT: "${OSMCHA_ENABLE_REVERT:-false}"
+      OSMCHA_BASE_PATH: "${OSMCHA_BASE_PATH:-}"
     # EDATOS-5784: the image entrypoint is replaced (its unquoted `exec $@` splits the script);
     # the loop is run directly with sh -c.
     entrypoint: ["sh", "-c"]
@@ -74,6 +79,10 @@ services:
   django:
     build:
       context: .
+      # EDATOS-5941: the meta-repo's common-metadata resolver (inert locally). See its CLAUDE.md.
+      additional_contexts:
+        - edatoscfg=../config
+        - edatoslib=../edatos_config
       args:
         # EDATOS-5784: development settings (DEBUG, ALLOWED_HOSTS=*, no SSL redirect) and their dependencies
         REQUIREMENTS_FILE: local.txt
@@ -112,6 +121,8 @@ services:
       # cannot resolve host.docker.internal locally). The token exchange (server-side) still uses
       # OSM_SERVER_URL/OSM_INTERNAL_URL. In prod, OSM_PUBLIC_URL == OSM_INTERNAL_URL.
       OSM_BROWSER_URL: "${OSM_PUBLIC_URL:-http://localhost}"
+      # EDATOS-5941: path prefix for Django's URLs, static files and cookies (empty = root).
+      OSMCHA_BASE_PATH: "${OSMCHA_BASE_PATH:-}"
     volumes: !override
       - staticfiles:/app/staticfiles
     restart: always

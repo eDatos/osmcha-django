@@ -24,6 +24,15 @@ RUN python manage.py collectstatic --noinput
 COPY ./compose/django/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
+# EDATOS-5941: common-metadata resolver (inert without the Swarm bootstrap file); psycopg2 and
+# cryptography already come with the requirements. See the meta-repo CLAUDE.md, "Deployment (Swarm)".
+COPY --from=edatoscfg __init__.py deploy_env.py with-config.sh /opt/edatos-config/config/
+COPY --from=edatoslib *.py /opt/edatos-config/edatos_config/
+RUN sed -i 's/\r$//' /opt/edatos-config/config/with-config.sh /app/compose/django/edatos-start.sh \
+    && chmod 755 /opt/edatos-config/config/with-config.sh /app/compose/django/edatos-start.sh
+ENV EDATOS_CONFIG_TARGET=osmcha-api \
+    EDATOS_CONFIG_PYTHON=python
+
 USER django
 VOLUME /app/staticfiles
 
