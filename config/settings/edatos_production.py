@@ -16,5 +16,6 @@ AUTHENTICATION_BACKENDS = [
 
 from .edatos_base_path import *  # noqa
 
-# The in-container healthcheck has no X-Forwarded-Proto: no HTTPS redirect for it.
-SECURE_REDIRECT_EXEMPT = [r"^api/v1/health$"]
+# The in-container healthcheck has no X-Forwarded-Proto: no HTTPS redirect for it. Not anchored at the
+# start: request.path carries the FORCE_SCRIPT_NAME prefix.
+SECURE_REDIRECT_EXEMPT = [r"api/v1/health$"]

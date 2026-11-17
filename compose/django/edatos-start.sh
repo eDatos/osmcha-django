@@ -25,7 +25,7 @@ case "$role" in
       # The heartbeat (healthcheck) tracks the loop, not the database: a DB outage must not kill it.
       touch "$heartbeat"
       python manage.py shell -c "from osmchadjango.changeset.tasks import fetch_latest; fetch_latest()" 2>&1 \
-        | grep -aiE "Importing|created|Error|Traceback" | tail -3 || echo "[fetcher] nothing new"
+        | grep -aiE "Importing|created|Error|Traceback" | tail -3
       sleep "$interval"
     done
     ;;
