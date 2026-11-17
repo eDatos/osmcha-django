@@ -19,7 +19,9 @@ RUN useradd django
 RUN chown -R django:django /app
 WORKDIR /app
 
-RUN python manage.py collectstatic --noinput
+# EDATOS-5941: collectstatic runs as root; staticfiles goes to django because the named volume is seeded
+# from here (ownership included) and edatos-start.sh refreshes it as django with `collectstatic --clear`.
+RUN python manage.py collectstatic --noinput && chown -R django:django /app/staticfiles
 
 COPY ./compose/django/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
