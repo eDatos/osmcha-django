@@ -99,7 +99,8 @@ class SocialAuthAPIView(GenericAPIView):
             try:
                 url = urlparse(origin)
                 if url.hostname in {'127.0.0.1', 'localhost'}:
-                    return f"{origin}/authorized"
+                    # EDATOS-5941: the SPA's /authorized lives under its path prefix (empty at the root).
+                    return f"{origin}{getattr(settings, 'OSMCHA_BASE_PATH', '')}/authorized"
             except (ValueError, AttributeError):
                 pass
         return settings.OAUTH_REDIRECT_URI
