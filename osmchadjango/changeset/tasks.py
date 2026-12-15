@@ -151,7 +151,8 @@ def fetch_latest():
     if last_import:
         start = last_import + 1
     else:
-        start = sequence - 1000
+        # EDATOS-5926: a new feed starts at 1; a negative start 404s on every run until sequence 1001.
+        start = max(sequence - 1000, 1)
     print(
         "Importing replications from %d to %d"
         % (
