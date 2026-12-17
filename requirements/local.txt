@@ -9,4 +9,4 @@ django-debug-toolbar==4.4.6
 sqlparse==0.5.4
 
 #shell
-bpython==0.24
+bpython==0.26
