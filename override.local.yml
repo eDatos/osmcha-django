@@ -1,0 +1,128 @@
+# EDATOS-5784: local override for the osmcha-django compose.
+# Does not modify upstream files.
+#  - frontend: built from the pinned osmcha-frontend repo (commit Annex A).
+#  - django: the `.:/app` code bind-mount is removed (network drives do not support
+#    Docker bind-mounts); the /app baked into the image is used instead. !override
+#    replaces the volume list instead of merging it.
+#
+# Usage (from repos/osmcha-django):
+#   cp .dev.osmcha .env
+#   docker compose -p osmcha -f docker-compose.yml -f override.local.yml up -d --build
+
+services:
+  # EDATOS-5784: restart: always on all services (upstream compose omits it; containers were stopping
+  # on Docker Desktop restart/suspend).
+  postgres:
+    restart: always
+    # EDATOS-5806: local-only DB port for SQL clients (DBeaver/psql). Bound to 127.0.0.1 (host-only, not the
+    # network). The base docker-compose.yml exposes no port; this ADDS it. From deploy.env.
+    ports:
+      - "127.0.0.1:${OSMCHA_DB_PORT:-55433}:5432"
+  redis:
+    restart: always
+
+  frontend:
+    build:
+      context: ../osmcha-frontend
+      dockerfile: Dockerfile
+    # EDATOS-5784: host port parametrized per environment: the base docker-compose.yml hard-codes 8000:80;
+    # !override replaces the port list without touching the upstream file.
+    ports: !override
+      - "0.0.0.0:${OSMCHA_PORT:-8000}:80"
+    # EDATOS-5829: external eDatos navbar base URL. 90-write-env-to-json.sh (image entrypoint) writes
+    # every OSMCHA_* env var into /env.json at container start -> window.env.OSMCHA_EDATOS_NAVBAR_URL,
+    # consumed by index.html to load the navbar. Empty disables it. From deploy.env.
+    environment:
+      OSMCHA_EDATOS_NAVBAR_URL: "${EDATOS_NAVBAR_URL:-}"
+      # EDATOS-5926: upstream lags the "to" date 5 min to absorb planet.osm's replication delay; ours is
+      # ~7s, so that was dead time. Not 0: constants.ts does `Number(...) || 5` and 0 is falsy.
+      OSMCHA_DEFAULT_TO_DATE: "1"
+      # EDATOS-5941: path prefix (path of OSMCHA_PUBLIC_URL; empty = root): <base href>, router basename
+      # and the API URL. Overrides the gitignored .dev.osmcha's OSMCHA_API_URL.
+      OSMCHA_BASE_PATH: "${OSMCHA_BASE_PATH:-}"
+      OSMCHA_API_URL: "${OSMCHA_BASE_PATH:-}/api/v1"
+    restart: always
+
+  # EDATOS-5784: feed consumer runs fetch_latest periodically to ingest changesets published by the
+  # changeset-replication-job in the osm-seed project. (OSMCha ships without celery beat, so
+  # a simple loop calls the task synchronously.)
+  fetcher:
+    image: osmcha-django
+    depends_on:
+      - postgres
+      - django
+    env_file: .env
+    # EDATOS-5816: auto-good runs in the ingestion loop (create_changeset), so the fetcher needs the
+    # review-automation settings. Injected from deploy.env via compose interpolation (versioned here,
+    # since .dev.osmcha is gitignored). Empty/false → common.py defaults.
+    environment:
+      # EDATOS-5926: same settings module as `django`, so both run on identical configuration.
+      DJANGO_SETTINGS_MODULE: config.settings.edatos
+      OSMCHA_AUTOGOOD_OSM_ROLES: "${OSMCHA_AUTOGOOD_OSM_ROLES:-moderator,administrator}"
+      OSMCHA_ENABLE_REVERT: "${OSMCHA_ENABLE_REVERT:-false}"
+      OSMCHA_BASE_PATH: "${OSMCHA_BASE_PATH:-}"
+    # EDATOS-5784: the image entrypoint is replaced (its unquoted `exec $@` splits the script);
+    # the loop is run directly with sh -c.
+    entrypoint: ["sh", "-c"]
+    # EDATOS-5926: this period pairs with changeset-replication's (osm-seed override) — the two loops
+    # free-run, so "edit -> visible in OSMCha" costs the sum of both. 25+25 keeps it under a minute.
+    command:
+      - |
+        echo "[fetcher] starting ingestion loop (every 25s)";
+        sleep 15;
+        while true; do
+          python manage.py shell -c "from osmchadjango.changeset.tasks import fetch_latest; fetch_latest()" 2>&1 | grep -aiE "Importing|created|Error|Traceback" | tail -3 || echo "[fetcher] sin novedad";
+          sleep 25;
+        done
+    restart: always
+
+  django:
+    build:
+      context: .
+      # EDATOS-5941: the meta-repo's common-metadata resolver (inert locally). See its CLAUDE.md.
+      additional_contexts:
+        - edatoscfg=../config
+        - edatoslib=../edatos_config
+      args:
+        # EDATOS-5784: development settings (DEBUG, ALLOWED_HOSTS=*, no SSL redirect) and their dependencies
+        REQUIREMENTS_FILE: local.txt
+        # EDATOS-5926: config.settings.edatos = config.settings.local with DRF's auth classes cut down
+        # to TokenAuthentication (no HTTP Basic challenge). Pinned here, not in the gitignored .dev.osmcha.
+        DJANGO_SETTINGS_MODULE: config.settings.edatos
+    # EDATOS-5784: 1) points the social_core OSM backend at the local OSM: its user_data() is hard-coded to
+    #    api.openstreetmap.org, so those URLs are rewritten to OSM_SERVER_URL (the design doc
+    #    envisioned pointing OSMCha at an arbitrary OSM; this materialises that configuration).
+    # 2) Waits for postgres and starts the development server (migrate + runserver_plus).
+    # entrypoint = sh -c because the image /entrypoint.sh does `exec $@` without quotes.
+    # root is needed to rewrite the backend file in site-packages (dev container)
+    user: root
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        sed -i "s#https://api.openstreetmap.org#$$OSM_SERVER_URL#g; s#https://www.openstreetmap.org#$$OSM_SERVER_URL#g" \
+          /usr/local/lib/python3.10/site-packages/social_core/backends/openstreetmap_oauth2.py
+        echo "[django] waiting for postgres...";
+        until python -c "import psycopg2; psycopg2.connect('')" 2>/dev/null; do sleep 2; done
+        exec sh compose/django/start-dev.sh
+    # EDATOS-5806: OSM role-based access control injected from deploy.env via compose
+    # interpolation (up.sh exports the values). Empty → common.py uses its defaults
+    # (moderator,administrator / administrator). Adds to the base django service env_file (.env).
+    environment:
+      # EDATOS-5926: overrides the value the gitignored .dev.osmcha renders into .env (compose gives
+      # `environment` precedence over `env_file`), so the settings module stays versioned.
+      DJANGO_SETTINGS_MODULE: config.settings.edatos
+      OSMCHA_ACCESS_OSM_ROLES: "${OSMCHA_ACCESS_OSM_ROLES:-moderator,administrator}"
+      OSMCHA_ADMIN_OSM_ROLE: "${OSMCHA_ADMIN_OSM_ROLE:-administrator}"
+      # EDATOS-5816: review automation (auto-good by author role + discard=revert). The revert
+      # endpoint lives in the web; auto-good is also kept here for parity. Versioned via interpolation.
+      OSMCHA_AUTOGOOD_OSM_ROLES: "${OSMCHA_AUTOGOOD_OSM_ROLES:-moderator,administrator}"
+      OSMCHA_ENABLE_REVERT: "${OSMCHA_ENABLE_REVERT:-false}"
+      # EDATOS-5806: OSM URL reachable by the BROWSER for the OAuth authorize redirect (the browser
+      # cannot resolve host.docker.internal locally). The token exchange (server-side) still uses
+      # OSM_SERVER_URL/OSM_INTERNAL_URL. In prod, OSM_PUBLIC_URL == OSM_INTERNAL_URL.
+      OSM_BROWSER_URL: "${OSM_PUBLIC_URL:-http://localhost}"
+      # EDATOS-5941: path prefix for Django's URLs, static files and cookies (empty = root).
+      OSMCHA_BASE_PATH: "${OSMCHA_BASE_PATH:-}"
+    volumes: !override
+      - staticfiles:/app/staticfiles
+    restart: always
