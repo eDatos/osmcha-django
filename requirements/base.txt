@@ -15,7 +15,7 @@ djangorestframework-gis==1.2.0
 djangorestframework-csv==3.0.2
 django-filter==24.3
 django-cors-headers==4.5.0
-drf-yasg==1.21.11
+drf-yasg==1.21.18
 
 # For the persistence stores
 psycopg2-binary>=2.9.10
