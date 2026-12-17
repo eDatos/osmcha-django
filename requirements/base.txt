@@ -1,6 +1,6 @@
 # Django 5.2 LTS
 
-django==5.2.11
+django==6.1.4
 
 # Configuration
 django-environ==0.11.2
