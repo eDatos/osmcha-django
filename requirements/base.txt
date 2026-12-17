@@ -6,7 +6,7 @@ django==5.2.11
 django-environ==0.11.2
 
 # For authentication with OSM
-social-auth-app-django==5.7.0
+social-auth-app-django==8.3.0
 social-auth-core>=4.8.3
 
 # DRF and DRF-gis
