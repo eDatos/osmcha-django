@@ -21,11 +21,12 @@ case "$role" in
   fetcher)
     interval="${FETCH_INTERVAL_SECONDS:-25}"
     echo "[fetcher] ingestion loop every ${interval}s" >&2
+    touch "$heartbeat"
     while true; do
-      # The heartbeat (healthcheck) tracks the loop, not the database: a DB outage must not kill it.
-      touch "$heartbeat"
-      python manage.py shell -c "from osmchadjango.changeset.tasks import fetch_latest; fetch_latest()" 2>&1 \
-        | grep -aiE "Importing|created|Error|Traceback" | tail -3
+      # EDATOS-5926: only a successful run refreshes the heartbeat, so a stuck import turns the healthcheck red.
+      out=$(python manage.py shell -c "from osmchadjango.changeset.tasks import fetch_latest; fetch_latest()" 2>&1) \
+        && touch "$heartbeat"
+      printf '%s\n' "$out" | grep -aiE "Importing|created|Error|Traceback" | tail -3
       sleep "$interval"
     done
     ;;

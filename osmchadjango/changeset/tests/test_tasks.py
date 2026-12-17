@@ -11,7 +11,7 @@ from requests_oauthlib import OAuth2Session
 from ...users.models import User
 from ..models import Changeset, SuspicionReasons
 from ..tasks import (
-    create_changeset, format_url, get_last_replication_id, ChangesetCommentAPI
+    create_changeset, fetch_latest, format_url, get_last_replication_id, ChangesetCommentAPI
     )
 
 
@@ -56,6 +56,17 @@ class TestGetLastReplicationID(TestCase):
         sequence = get_last_replication_id()
         self.assertIsNotNone(sequence)
         self.assertIsInstance(sequence, int)
+
+
+class TestFetchLatest(TestCase):
+
+    @patch('osmchadjango.changeset.tasks.import_replications')
+    @patch('osmchadjango.changeset.tasks.get_last_replication_id')
+    def test_first_import_start(self, mock_sequence, mock_import):
+        for sequence, start in ((40, 1), (1000, 1), (5000, 4000)):
+            mock_sequence.return_value = sequence
+            fetch_latest()
+            mock_import.assert_called_with(start, sequence)
 
 
 class TestCreateChangesetWithoutBBOX(TestCase):
